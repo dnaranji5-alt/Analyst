@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockAnalyst Pro</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: {
+                            850: '#1e293b',
+                            900: '#0f172a',
+                            950: '#020617',
+                        },
+                        emerald: {
+                            450: '#10b981', // Custom accent
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0; /* Slate 200 */
+        }
+        .card {
+            background-color: #1e293b; /* Slate 800 */
+            border: 1px solid #334155; /* Slate 700 */
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        .scroll-hide::-webkit-scrollbar {
+            display: none;
+        }
+        .scroll-hide {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .loader {
+            border: 4px solid #334155;
+            border-top: 4px solid #38bdf8;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Custom gauge visualization */
+        .gauge-bar-bg {
+            background: linear-gradient(90deg, #ef4444 0%, #eab308 50%, #10b981 100%);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <nav class="sticky top-0 z-50 bg-slate-900/90 backdrop-blur-md border-b border-slate-700">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Logo -->
+                <div class="flex items-center gap-3">
+                    <div class="bg-blue-600 w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold">
+                        <i class="fa-solid fa-chart-line"></i>
+                    </div>
+                    <span class="text-xl font-bold tracking-tight text-white hidden sm:block">Analyst<span class="text-blue-400">Pro</span></span>
+                </div>
+
+                <!-- Search Bar -->
+                <div class="flex-1 max-w-md mx-4">
+                    <form id="search-form" class="relative">
+                        <input 
+                            type="text" 
+                            id="ticker-input"
+                            class="w-full bg-slate-800 border border-slate-700 rounded-full py-2 pl-4 pr-10 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                            placeholder="Search Ticker (e.g., NVDA)..."
+                            value="AAPL"
+                        >
+                        <button type="submit" class="absolute right-0 top-0 mt-2 mr-3 text-slate-400 hover:text-white">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Right Actions -->
+                <div class="flex items-center gap-4">
+                    <span id="nav-ticker-badge" class="hidden sm:block bg-slate-800 text-slate-300 px-3 py-1 rounded-full text-sm font-medium border border-slate-700">
+                        AAPL
+                    </span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+        
+        <!-- Header Section -->
+        <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <!-- Company Logo Placeholder -->
+                <div id="company-logo-container" class="w-16 h-16 rounded-lg bg-slate-800 flex items-center justify-center overflow-hidden border border-slate-700 hidden">
+                    <img id="company-logo" src="" alt="Logo" class="w-full h-full object-contain p-2">
+                </div>
+                <div>
+                    <h1 id="header-company-name" class="text-3xl font-bold text-white mb-1">Loading...</h1>
+                    <p id="header-company-info" class="text-slate-400 text-sm">--</p>
+                </div>
+            </div>
+            <div id="last-updated" class="text-xs text-slate-500 font-mono">
+                Updating data...
+            </div>
+        </div>
+
+        <!-- Error Container -->
+        <div id="error-container" class="hidden mb-6 p-4 bg-red-900/30 border border-red-800 rounded-lg text-red-200 text-sm text-center"></div>
+
+        <!-- Dashboard Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
+            
+            <!-- Price Target Consensus -->
+            <div class="card p-6 flex flex-col justify-between relative overflow-hidden">
+                <div class="flex justify-between items-start mb-4">
+                    <h3 class="text-slate-300 font-medium text-sm uppercase tracking-wider">Price Target</h3>
+                    <i class="fa-solid fa-bullseye text-blue-500"></i>
+                </div>
+                <div id="price-target-loader" class="loader mx-auto my-4"></div>
+                <div id="price-target-content" class="hidden">
+                    
+                    <!-- Current Price Block -->
+                    <div class="mb-4 border-b border-slate-700 pb-3">
+                        <div class="flex justify-between items-end">
+                            <div>
+                                <span class="text-slate-400 text-xs uppercase tracking-wide">Current Price</span>
+                                <div id="current-price" class="text-3xl font-bold text-white mt-1">$0.00</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Margin of Safety Table -->
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="text-slate-400 w-12">Low</span>
+                            <span id="target-low" class="font-mono text-slate-300">$0.00</span>
+                            <span id="margin-low" class="font-mono font-bold text-xs">--%</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm bg-slate-800 p-2 rounded border border-slate-700">
+                            <span class="text-blue-400 font-bold w-12">Avg</span>
+                            <span id="target-consensus" class="font-mono text-white font-bold">$0.00</span>
+                            <span id="margin-avg" class="font-mono font-bold text-xs">--%</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="text-slate-400 w-12">High</span>
+                            <span id="target-high" class="font-mono text-slate-300">$0.00</span>
+                            <span id="margin-high" class="font-mono font-bold text-xs">--%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stock Grade Summary (Detailed Breakdown) -->
+            <div class="card p-6 flex flex-col justify-between">
+                <div class="flex justify-between items-start mb-4">
+                    <h3 class="text-slate-300 font-medium text-sm uppercase tracking-wider">Stock Grade Summary</h3>
+                    <i class="fa-solid fa-users-viewfinder text-purple-500"></i>
+                </div>
+                <div id="rating-loader" class="loader mx-auto my-4"></div>
+                <div id="rating-content" class="hidden flex flex-col h-full justify-between">
+                    <div class="flex items-center gap-4 mb-2">
+                        <div id="rating-badge" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/50 font-bold text-lg uppercase text-center min-w-[100px]">
+                            --
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="text-xs text-slate-400 uppercase tracking-wide">Consensus</span>
+                            <span class="text-xs text-slate-500">Based on recent ratings</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Breakdown Grid -->
+                    <div class="space-y-2 text-xs">
+                        <!-- Strong Buy / Buy Row -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="bg-emerald-900/20 p-2 rounded border border-emerald-900/40">
+                                <span class="block text-emerald-400 font-bold text-lg" id="cnt-strong-buy">0</span>
+                                <span class="text-slate-400">Strong Buy</span>
+                            </div>
+                            <div class="bg-emerald-900/10 p-2 rounded border border-emerald-900/20">
+                                <span class="block text-emerald-300 font-bold text-lg" id="cnt-buy">0</span>
+                                <span class="text-slate-400">Buy</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Hold Row -->
+                        <div class="bg-yellow-900/10 p-2 rounded border border-yellow-900/20 flex justify-between items-center">
+                            <span class="text-slate-400">Hold</span>
+                            <span class="text-yellow-300 font-bold text-lg" id="cnt-hold">0</span>
+                        </div>
+
+                        <!-- Sell / Strong Sell Row -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="bg-red-900/10 p-2 rounded border border-red-900/20">
+                                <span class="block text-red-300 font-bold text-lg" id="cnt-sell">0</span>
+                                <span class="text-slate-400">Sell</span>
+                            </div>
+                            <div class="bg-red-900/20 p-2 rounded border border-red-900/40">
+                                <span class="block text-red-400 font-bold text-lg" id="cnt-strong-sell">0</span>
+                                <span class="text-slate-400">Strong Sell</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Key Metrics (Snapshot) -->
+            <div class="card p-6 flex flex-col justify-between">
+                <div class="flex justify-between items-start mb-4">
+                    <h3 class="text-slate-300 font-medium text-sm uppercase tracking-wider">Snapshot (TTM)</h3>
+                    <i class="fa-solid fa-wallet text-orange-500"></i>
+                </div>
+                <div id="metrics-loader" class="loader mx-auto my-4"></div>
+                <div id="metrics-content" class="hidden space-y-4">
+                    <!-- Market Cap -->
+                    <div class="border-b border-slate-700 pb-3">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-slate-400 text-sm">Market Cap</span>
+                            <span id="metric-mc-trend" class="text-xs"></span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span id="metric-mc" class="font-mono text-white text-lg font-bold">0.00</span>
+                        </div>
+                    </div>
+                    <!-- FCF Yield -->
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-slate-400 text-sm">FCF Yield (TTM)</span>
+                            <span id="metric-fcf-trend" class="text-xs"></span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span id="metric-fcf" class="font-mono text-emerald-400 text-lg font-bold">0.00%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Price Performance -->
+            <div class="card p-6 flex flex-col justify-between">
+                <div class="flex justify-between items-start mb-4">
+                    <h3 class="text-slate-300 font-medium text-sm uppercase tracking-wider">Price Performance</h3>
+                    <i class="fa-solid fa-percentage text-pink-500"></i>
+                </div>
+                <div id="price-change-loader" class="loader mx-auto my-4"></div>
+                <div id="price-change-content" class="hidden space-y-3">
+                    <!-- 5 Day -->
+                    <div class="flex justify-between items-center border-b border-slate-700 pb-2">
+                        <span class="text-slate-400 text-sm">5 Day</span>
+                        <span id="change-5d" class="font-mono font-bold">0.00%</span>
+                    </div>
+                    <!-- 1 Month -->
+                    <div class="flex justify-between items-center border-b border-slate-700 pb-2">
+                        <span class="text-slate-400 text-sm">1 Month</span>
+                        <span id="change-1m" class="font-mono font-bold">0.00%</span>
+                    </div>
+                    <!-- YTD -->
+                    <div class="flex justify-between items-center border-b border-slate-700 pb-2">
+                        <span class="text-slate-400 text-sm">YTD</span>
+                        <span id="change-ytd" class="font-mono font-bold">0.00%</span>
+                    </div>
+                    <!-- 1 Year -->
+                    <div class="flex justify-between items-center border-b border-slate-700 pb-2">
+                        <span class="text-slate-400 text-sm">1 Year</span>
+                        <span id="change-1y" class="font-mono font-bold">0.00%</span>
+                    </div>
+                    <!-- 3 Year -->
+                    <div class="flex justify-between items-center">
+                        <span class="text-slate-400 text-sm">3 Year</span>
+                        <span id="change-3y" class="font-mono font-bold">0.00%</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Margin Analysis -->
+        <div class="card p-4 md:p-6 mb-8">
+             <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-slate-500"></i>
+                    Margin Trend Analysis (Quarterly)
+                </h3>
+            </div>
+            
+            <div id="margins-loader" class="loader mx-auto my-4"></div>
+            
+            <div id="margins-content" class="hidden grid grid-cols-1 md:grid-cols-2 gap-8">
+                <!-- Gross Margin -->
+                <div class="bg-slate-900/50 p-4 rounded-lg border border-slate-700">
+                     <div class="flex justify-between items-center mb-2">
+                        <span class="text-slate-400 text-sm">Gross Margin</span>
+                        <span id="gm-trend-icon"></span>
+                     </div>
+                     <div class="flex items-end gap-3 mb-2">
+                        <span id="gm-val" class="text-3xl font-bold text-white">0.00%</span>
+                        <span id="gm-diff" class="text-sm mb-1"></span>
+                     </div>
+                     <div class="flex justify-between items-center text-xs text-slate-500 border-t border-slate-700 pt-2 mt-2">
+                        <span>Vs prev quarter</span>
+                        <span>3Y Avg: <span id="gm-3y" class="text-slate-300 font-mono font-bold">0.00%</span></span>
+                     </div>
+                </div>
+
+                <!-- Net Profit Margin -->
+                <div class="bg-slate-900/50 p-4 rounded-lg border border-slate-700">
+                     <div class="flex justify-between items-center mb-2">
+                        <span class="text-slate-400 text-sm">Net Profit Margin</span>
+                        <span id="npm-trend-icon"></span>
+                     </div>
+                     <div class="flex items-end gap-3 mb-2">
+                        <span id="npm-val" class="text-3xl font-bold text-white">0.00%</span>
+                        <span id="npm-diff" class="text-sm mb-1"></span>
+                     </div>
+                     <div class="flex justify-between items-center text-xs text-slate-500 border-t border-slate-700 pt-2 mt-2">
+                        <span>Vs prev quarter</span>
+                        <span>3Y Avg: <span id="npm-3y" class="text-slate-300 font-mono font-bold">0.00%</span></span>
+                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Chart Section -->
+        <div class="card p-4 md:p-6 mb-8">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-chart-area text-slate-500"></i>
+                    Financial Performance (Quarterly)
+                </h3>
+                <div class="flex gap-2 mt-2 md:mt-0">
+                    <span class="flex items-center gap-1 text-xs text-slate-400"><span class="w-3 h-3 rounded-full bg-blue-500"></span> EPS</span>
+                    <span class="flex items-center gap-1 text-xs text-slate-400"><span class="w-3 h-3 rounded-full bg-slate-600"></span> Revenue</span>
+                </div>
+            </div>
+            <div class="relative h-[300px] md:h-[400px] w-full">
+                <canvas id="estimatesChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Split Grid: News & Financial Estimates -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            
+            <!-- Future Estimates -->
+            <div>
+                <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-clipboard-list text-emerald-500"></i> Future Financial Estimates
+                </h3>
+                <div class="card h-[500px] overflow-hidden flex flex-col">
+                    <div id="estimates-loader" class="loader mx-auto my-auto"></div>
+                    <div id="estimates-list" class="overflow-y-auto hidden custom-scrollbar">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="bg-slate-900/50 text-xs uppercase text-slate-400 sticky top-0">
+                                <tr>
+                                    <th class="p-4 font-medium">Period End</th>
+                                    <th class="p-4 font-medium text-right">Rev (Est)</th>
+                                    <th class="p-4 font-medium text-right">EPS (Est)</th>
+                                    <th class="p-4 font-medium text-right">EBITDA</th>
+                                </tr>
+                            </thead>
+                            <tbody id="estimates-table-body" class="text-sm text-slate-300 divide-y divide-slate-800">
+                                <!-- Rows injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- News Feed -->
+            <div>
+                <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                    <i class="fa-regular fa-newspaper text-orange-500"></i> Latest News
+                </h3>
+                <div class="card h-[500px] overflow-hidden flex flex-col">
+                    <div id="news-loader" class="loader mx-auto my-auto"></div>
+                    <div id="news-list" class="overflow-y-auto hidden custom-scrollbar">
+                        <!-- News items injected here -->
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <footer class="mt-12 py-8 bg-slate-950 border-t border-slate-800 text-center text-slate-500 text-sm">
+        <p>Data provided by Financial Modeling Prep. For educational purposes only.</p>
+        <p class="mt-2 text-xs">Generated by Gemini • &copy; 2024</p>
+    </footer>
+
+    <!-- Logic -->
+    <script>
+        const API_KEY = 'gEZA1HnJ4wGa3bbLcjBluU43hr3T8GKs';
+        const BASE_URL = 'https://financialmodelingprep.com/stable';
+        
+        // State
+        let currentSymbol = 'AAPL';
+        let chartInstance = null;
+
+        // Helper for formatting currency
+        const formatCurrency = (val) => {
+            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
+        };
+
+        const formatNumber = (num) => {
+            const n = Number(num);
+            if (isNaN(n)) return '0';
+            if (n >= 1e12) return (n / 1e12).toFixed(2) + 'T';
+            if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+            if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+            return n.toLocaleString();
+        };
+
+        // Fetch Wrapper
+        async function fetchData(endpoint, params = '') {
+            try {
+                const response = await fetch(`${BASE_URL}/${endpoint}?symbol=${currentSymbol}&apikey=${API_KEY}${params}`);
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                return await response.json();
+            } catch (e) {
+                console.error(`Error fetching ${endpoint}:`, e);
+                return null;
+            }
+        }
+
+        // --- Core Loaders ---
+
+        async function loadHeader() {
+            const data = await fetchData(`profile/${currentSymbol}`);
+            const nameEl = document.getElementById('header-company-name');
+            const infoEl = document.getElementById('header-company-info');
+            const logoEl = document.getElementById('company-logo');
+            const logoContainer = document.getElementById('company-logo-container');
+            const badgeEl = document.getElementById('nav-ticker-badge');
+
+            if(data && data.length > 0) {
+                const profile = data[0];
+                nameEl.innerText = `${profile.companyName} (${profile.symbol})`;
+                infoEl.innerText = `${profile.exchangeShortName} • ${profile.currency} • Real-time Data`;
+                badgeEl.innerText = profile.symbol;
+                
+                if (profile.image) {
+                    logoEl.src = profile.image;
+                    logoContainer.classList.remove('hidden');
+                } else {
+                    logoContainer.classList.add('hidden');
+                }
+            } else {
+                nameEl.innerText = `${currentSymbol}`;
+                infoEl.innerText = "Data Unavailable";
+                logoContainer.classList.add('hidden');
+            }
+        }
+
+        async function loadConsensusData() {
+            const [targetData, quoteData] = await Promise.all([
+                fetchData('price-target-consensus'),
+                fetchData('quote-short')
+            ]);
+
+            const targetLoader = document.getElementById('price-target-loader');
+            const targetContent = document.getElementById('price-target-content');
+            
+            if (targetData && targetData.length > 0 && quoteData && quoteData.length > 0) {
+                const t = targetData[0];
+                const currentPrice = quoteData[0].price;
+
+                targetLoader.classList.add('hidden');
+                targetContent.classList.remove('hidden');
+
+                document.getElementById('current-price').innerText = formatCurrency(currentPrice);
+
+                const calcMargin = (target, current) => {
+                    return ((target - current) / current) * 100;
+                };
+
+                const setMarginEl = (elId, val) => {
+                    const el = document.getElementById(elId);
+                    const sign = val >= 0 ? '+' : '';
+                    el.innerText = `${sign}${val.toFixed(2)}%`;
+                    el.className = `font-mono font-bold text-xs ${val >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+                };
+
+                document.getElementById('target-low').innerText = formatCurrency(t.targetLow);
+                setMarginEl('margin-low', calcMargin(t.targetLow, currentPrice));
+
+                document.getElementById('target-consensus').innerText = formatCurrency(t.targetConsensus);
+                setMarginEl('margin-avg', calcMargin(t.targetConsensus, currentPrice));
+
+                document.getElementById('target-high').innerText = formatCurrency(t.targetHigh);
+                setMarginEl('margin-high', calcMargin(t.targetHigh, currentPrice));
+
+            } else {
+                targetLoader.style.display = 'none';
+                targetContent.innerHTML = '<p class="text-slate-500 text-center">No target data available.</p>';
+                targetContent.classList.remove('hidden');
+            }
+        }
+
+        // Updated Function: Uses grades-consensus for breakdown
+        async function loadGradeSummary() {
+            const data = await fetchData('grades-consensus'); // Uses specific endpoint for summary
+            const loader = document.getElementById('rating-loader');
+            const content = document.getElementById('rating-content');
+
+            loader.classList.add('hidden');
+            content.classList.remove('hidden');
+
+            const badge = document.getElementById('rating-badge');
+            
+            if (data && data.length > 0) {
+                const c = data[0];
+                
+                // Consensus Text
+                badge.innerText = c.consensus || "N/A";
+                let badgeClass = 'px-3 py-1.5 rounded-lg border font-bold text-lg uppercase text-center min-w-[100px] ';
+                if (c.consensus && c.consensus.toLowerCase().includes('buy')) {
+                    badgeClass += 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50';
+                } else if (c.consensus && c.consensus.toLowerCase().includes('hold')) {
+                    badgeClass += 'bg-yellow-500/20 text-yellow-400 border-yellow-500/50';
+                } else {
+                    badgeClass += 'bg-red-500/20 text-red-400 border-red-500/50';
+                }
+                badge.className = badgeClass;
+
+                // Breakdown Counts
+                document.getElementById('cnt-strong-buy').innerText = c.strongBuy || 0;
+                document.getElementById('cnt-buy').innerText = c.buy || 0;
+                document.getElementById('cnt-hold').innerText = c.hold || 0;
+                document.getElementById('cnt-sell').innerText = c.sell || 0;
+                document.getElementById('cnt-strong-sell').innerText = c.strongSell || 0;
+
+            } else {
+                badge.innerText = 'N/A';
+                document.querySelectorAll('[id^="cnt-"]').forEach(el => el.innerText = '-');
+            }
+        }
+
+        async function loadPriceChange() {
+            const data = await fetchData('stock-price-change');
+            const loader = document.getElementById('price-change-loader');
+            const content = document.getElementById('price-change-content');
+
+            loader.classList.add('hidden');
+            content.classList.remove('hidden');
+
+            if (data && data.length > 0) {
+                const item = data[0];
+                
+                const setVal = (id, val) => {
+                    const el = document.getElementById(id);
+                    if (val === undefined || val === null) {
+                        el.innerText = "N/A";
+                        el.className = 'font-mono font-bold text-slate-500';
+                        return;
+                    }
+                    el.innerText = (val > 0 ? '+' : '') + val.toFixed(2) + '%';
+                    el.className = `font-mono font-bold ${val >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+                };
+
+                setVal('change-5d', item['5D']);
+                setVal('change-1m', item['1M']);
+                setVal('change-ytd', item['ytd']);
+                setVal('change-1y', item['1Y']);
+                setVal('change-3y', item['3Y']);
+                
+            } else {
+                 content.innerHTML = '<p class="text-slate-500 text-center text-xs">Performance unavailable</p>';
+            }
+        }
+
+        async function loadKeyMetrics() {
+            const data = await fetchData('key-metrics', '&period=quarter&limit=8');
+            const loader = document.getElementById('metrics-loader');
+            const content = document.getElementById('metrics-content');
+
+            loader.classList.add('hidden');
+            content.classList.remove('hidden');
+
+            if (data && data.length >= 5) {
+                const curMC = data[0].marketCap;
+                const prevMC = data[1].marketCap;
+                
+                const mcEl = document.getElementById('metric-mc');
+                const mcTrendEl = document.getElementById('metric-mc-trend');
+                
+                mcEl.innerText = formatNumber(curMC);
+                
+                if (curMC > prevMC) {
+                    mcTrendEl.innerHTML = '<i class="fa-solid fa-arrow-up text-emerald-400"></i>';
+                } else {
+                    mcTrendEl.innerHTML = '<i class="fa-solid fa-arrow-down text-red-400"></i>';
+                }
+
+                const getRawFCF = (idx) => {
+                    if (!data[idx]) return 0;
+                    return data[idx].freeCashFlowYield * data[idx].marketCap;
+                };
+
+                const calcTTMYield = (startIdx) => {
+                    let totalFCF = 0;
+                    for(let i = 0; i < 4; i++) {
+                        totalFCF += getRawFCF(startIdx + i);
+                    }
+                    const periodMarketCap = data[startIdx].marketCap;
+                    if(periodMarketCap === 0) return 0;
+                    return totalFCF / periodMarketCap;
+                };
+
+                const currentTTMYield = calcTTMYield(0);
+                const prevTTMYield = calcTTMYield(1); 
+
+                const fcfEl = document.getElementById('metric-fcf');
+                const fcfTrendEl = document.getElementById('metric-fcf-trend');
+
+                fcfEl.innerText = (currentTTMYield * 100).toFixed(2) + '%';
+                
+                if (currentTTMYield > prevTTMYield) {
+                    fcfTrendEl.innerHTML = '<i class="fa-solid fa-arrow-up text-emerald-400"></i>';
+                } else {
+                    fcfTrendEl.innerHTML = '<i class="fa-solid fa-arrow-down text-red-400"></i>';
+                }
+
+            } else {
+                content.innerHTML = '<p class="text-slate-500 text-center text-xs">Insufficient data for TTM calc</p>';
+            }
+        }
+
+        async function loadMargins() {
+            const data = await fetchData('ratios', '&period=quarter&limit=12');
+            const loader = document.getElementById('margins-loader');
+            const content = document.getElementById('margins-content');
+
+            loader.classList.add('hidden');
+            content.classList.remove('hidden');
+
+            if(data && data.length > 0) {
+                const cur = data[0];
+                const prev = data[1] || cur;
+
+                const updateMargin = (valId, diffId, iconId, curVal, prevVal, avgId, avgVal) => {
+                    const diff = curVal - prevVal;
+                    const diffSign = diff >= 0 ? '+' : '';
+                    
+                    document.getElementById(valId).innerText = (curVal * 100).toFixed(2) + '%';
+                    
+                    const diffEl = document.getElementById(diffId);
+                    diffEl.innerText = `${diffSign}${(diff * 100).toFixed(2)}%`;
+                    diffEl.className = `text-sm mb-1 ${diff >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+
+                    const iconEl = document.getElementById(iconId);
+                    if(diff > 0) {
+                        iconEl.innerHTML = '<i class="fa-solid fa-arrow-trend-up text-emerald-500"></i>';
+                    } else if (diff < 0) {
+                         iconEl.innerHTML = '<i class="fa-solid fa-arrow-trend-down text-red-500"></i>';
+                    } else {
+                         iconEl.innerHTML = '<i class="fa-solid fa-minus text-slate-500"></i>';
+                    }
+
+                    document.getElementById(avgId).innerText = (avgVal * 100).toFixed(2) + '%';
+                };
+
+                const calcAvg = (key) => {
+                    let sum = 0;
+                    let count = 0;
+                    for(let i=0; i<data.length; i++) {
+                        if(data[i][key] !== undefined && data[i][key] !== null) {
+                            sum += data[i][key];
+                            count++;
+                        }
+                    }
+                    return count > 0 ? sum / count : 0;
+                };
+
+                const avgGM = calcAvg('grossProfitMargin');
+                const avgNPM = calcAvg('netProfitMargin');
+
+                updateMargin('gm-val', 'gm-diff', 'gm-trend-icon', cur.grossProfitMargin, prev.grossProfitMargin, 'gm-3y', avgGM);
+                updateMargin('npm-val', 'npm-diff', 'npm-trend-icon', cur.netProfitMargin, prev.netProfitMargin, 'npm-3y', avgNPM);
+
+            } else {
+                content.innerHTML = '<p class="text-slate-500 text-center col-span-2">Margin data unavailable</p>';
+            }
+        }
+
+        async function loadEstimates() {
+            const data = await fetchData('income-statement', '&period=quarter&limit=12');
+            
+            if(chartInstance) {
+                chartInstance.destroy();
+            }
+
+            if (!data || data.length === 0) return;
+
+            const chartData = data.reverse(); 
+
+            const labels = chartData.map(d => d.date.substring(0, 7));
+            const eps = chartData.map(d => d.eps);
+            const revenue = chartData.map(d => d.revenue);
+            
+            const ctx = document.getElementById('estimatesChart').getContext('2d');
+            
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Revenue',
+                            data: revenue,
+                            backgroundColor: 'rgba(71, 85, 105, 0.5)', 
+                            borderColor: 'rgba(71, 85, 105, 1)',
+                            borderWidth: 1,
+                            yAxisID: 'y1',
+                            borderRadius: 4,
+                            barPercentage: 0.6
+                        },
+                        {
+                            type: 'line',
+                            label: 'EPS',
+                            data: eps,
+                            borderColor: '#3b82f6', 
+                            backgroundColor: '#3b82f6',
+                            borderWidth: 2,
+                            tension: 0.4,
+                            yAxisID: 'y',
+                            pointRadius: 4,
+                            pointBackgroundColor: '#1e293b', 
+                            pointBorderColor: '#3b82f6',
+                            pointBorderWidth: 2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            titleColor: '#e2e8f0',
+                            bodyColor: '#cbd5e1',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.y !== null) {
+                                        if(context.dataset.yAxisID === 'y1') {
+                                             label += formatNumber(context.parsed.y);
+                                        } else {
+                                             label += context.parsed.y.toFixed(2);
+                                        }
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                color: '#334155',
+                                drawBorder: false
+                            },
+                            ticks: {
+                                color: '#94a3b8'
+                            }
+                        },
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            grid: {
+                                color: '#334155',
+                                drawBorder: false
+                            },
+                            ticks: {
+                                color: '#94a3b8',
+                                callback: function(value) { return '$' + value; }
+                            },
+                            title: {
+                                display: true,
+                                text: 'EPS ($)',
+                                color: '#64748b'
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            grid: {
+                                display: false
+                            },
+                            ticks: {
+                                color: '#94a3b8',
+                                callback: function(value) { return formatNumber(value); }
+                            },
+                            title: {
+                                display: true,
+                                text: 'Revenue',
+                                color: '#64748b'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        async function loadAnalystEstimates() {
+            const loader = document.getElementById('estimates-loader');
+            const list = document.getElementById('estimates-list');
+            const tbody = document.getElementById('estimates-table-body');
+            
+            loader.classList.remove('hidden');
+            list.classList.add('hidden');
+            tbody.innerHTML = '';
+
+            try {
+                // Removed limit to ensure we get future dates (sometimes API returns old ones first if unsorted)
+                const data = await fetchData('analyst-estimates', '&period=quarter');
+                
+                loader.classList.add('hidden');
+                list.classList.remove('hidden');
+
+                if (!data || data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center">No estimates available.</td></tr>';
+                    return;
+                }
+
+                // Filter for dates >= today and Sort Ascending
+                const today = new Date();
+                today.setHours(0,0,0,0);
+
+                const futureEstimates = data.filter(d => new Date(d.date) >= today)
+                                            .sort((a, b) => new Date(a.date) - new Date(b.date))
+                                            .slice(0, 8); 
+
+                if (futureEstimates.length === 0) {
+                     tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center">No future estimates found.</td></tr>';
+                     return;
+                }
+
+                const getVal = (obj, ...keys) => {
+                    for (const k of keys) {
+                        if (obj[k] !== undefined && obj[k] !== null) return Number(obj[k]);
+                    }
+                    return 0;
+                };
+
+                futureEstimates.forEach(est => {
+                    // Added extensive key variations based on API inconsistencies
+                    const revenue = getVal(est, 'estimatedRevenueAvg', 'estimatedRevenueAverage', 'revenueAvg', 'revenueAverage', 'avgRevenue', 'estimatedRevenue');
+                    const eps = getVal(est, 'estimatedEpsAvg', 'estimatedEpsAverage', 'epsAvg', 'epsAverage', 'avgEps', 'estimatedEps');
+                    const ebitda = getVal(est, 'estimatedEbitdaAvg', 'estimatedEbitdaAverage', 'ebitdaAvg', 'ebitdaAverage', 'avgEbitda', 'estimatedEbitda');
+
+                    const row = document.createElement('tr');
+                    row.className = "hover:bg-slate-800/50 transition";
+                    row.innerHTML = `
+                        <td class="p-4 font-mono text-blue-400">${est.date.substring(0, 7)}</td>
+                        <td class="p-4 text-right font-mono text-slate-300">${formatNumber(revenue)}</td>
+                        <td class="p-4 text-right font-mono text-emerald-400">$${eps.toFixed(2)}</td>
+                        <td class="p-4 text-right font-mono text-slate-400">${formatNumber(ebitda)}</td>
+                    `;
+                    tbody.appendChild(row);
+                });
+
+            } catch (error) {
+                console.error(error);
+                loader.classList.add('hidden');
+                list.classList.remove('hidden');
+                tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-red-400">Error loading estimates.</td></tr>';
+            }
+        }
+
+        async function loadNews() {
+            const loader = document.getElementById('news-loader');
+            const list = document.getElementById('news-list');
+            
+            list.innerHTML = '';
+            loader.classList.remove('hidden');
+            list.classList.add('hidden');
+
+            try {
+                const response = await fetch(`${BASE_URL}/news/stock?symbols=${currentSymbol}&apikey=${API_KEY}&limit=15`);
+                const data = await response.json();
+                
+                loader.classList.add('hidden');
+                list.classList.remove('hidden');
+
+                if (!data || data.length === 0) {
+                    list.innerHTML = '<p class="text-slate-500 text-center">No news found.</p>';
+                    return;
+                }
+                
+                data.forEach(item => {
+                    const el = document.createElement('a');
+                    el.href = item.url;
+                    el.target = "_blank";
+                    el.className = 'block bg-slate-800/50 mb-3 rounded-lg border border-slate-700 overflow-hidden hover:border-slate-500 transition group';
+                    
+                    el.innerHTML = `
+                        <div class="flex">
+                            <div class="w-1/3 md:w-1/4 h-24 md:h-28 overflow-hidden relative">
+                                 <img src="${item.image}" alt="News" class="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:opacity-100 transition duration-500" onerror="this.src='https://via.placeholder.com/150x150/1e293b/475569?text=News'">
+                            </div>
+                            <div class="w-2/3 md:w-3/4 p-3 flex flex-col justify-between">
+                                <h4 class="text-sm md:text-base font-bold text-slate-200 line-clamp-2 leading-tight group-hover:text-blue-400 transition">${item.title}</h4>
+                                <div class="flex justify-between items-end mt-2">
+                                    <span class="text-xs text-slate-500">${item.site}</span>
+                                    <span class="text-xs text-slate-600">${item.publishedDate.substring(0, 10)}</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    list.appendChild(el);
+                });
+
+            } catch (error) {
+                 console.error(error);
+                 loader.classList.add('hidden');
+                 list.classList.remove('hidden');
+                 list.innerHTML = '<p class="text-slate-500 text-center">News unavailable</p>';
+            }
+        }
+
+        // --- Core Application Logic ---
+
+        function resetUI() {
+            const loaders = document.querySelectorAll('.loader');
+            const contents = [
+                'price-target-content', 'rating-content', 
+                'metrics-content', 'price-change-content', 
+                'margins-content', 'estimates-list', 'news-list'
+            ];
+
+            loaders.forEach(l => l.classList.remove('hidden'));
+            contents.forEach(c => {
+                const el = document.getElementById(c);
+                if(el) el.classList.add('hidden');
+            });
+            
+            document.getElementById('error-container').classList.add('hidden');
+            document.getElementById('header-company-name').innerText = "Loading...";
+            document.getElementById('header-company-info').innerText = "--";
+            document.getElementById('nav-ticker-badge').innerText = currentSymbol;
+        }
+
+        async function updateDashboard() {
+            resetUI();
+            
+            const dateDisplay = document.getElementById('last-updated');
+            dateDisplay.innerText = `Updated: ${new Date().toLocaleTimeString()}`;
+
+            try {
+                await loadHeader();
+
+                await Promise.all([
+                    loadConsensusData(), 
+                    loadPriceChange(),
+                    loadKeyMetrics(), 
+                    loadMargins(),
+                    loadEstimates(),
+                    loadAnalystEstimates(), 
+                    loadGradeSummary(), // New Function for grades summary
+                    loadNews()
+                ]);
+            } catch (error) {
+                console.error(error);
+                document.getElementById('error-container').innerText = "System Error: Unable to fetch data. Please check ticker symbol and try again.";
+                document.getElementById('error-container').classList.remove('hidden');
+            }
+        }
+
+        function handleSearch(e) {
+            e.preventDefault();
+            const input = document.getElementById('ticker-input');
+            const val = input.value.trim().toUpperCase();
+            if(val) {
+                currentSymbol = val;
+                updateDashboard();
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('search-form').addEventListener('submit', handleSearch);
+            updateDashboard();
+        });
+
+    </script>
+</body>
+</html>
